@@ -1,0 +1,156 @@
+@inject AppStateContainer State
+@inject IExportImportService ExportImportService
+@inject IStorageService StorageService
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (IsOpen)
+{
+    <div class="modal-backdrop" @onclick="Close">
+        <div class="modal-dialog-box" @onclick:stopPropagation="true" style="max-width: 600px;">
+            <div class="modal-header-section">
+                <span class="modal-title-text">💾 Backup, Export & Restore</span>
+                <button class="btn btn-ghost btn-icon" @onclick="Close">✕</button>
+            </div>
+
+            <!-- Export Section -->
+            <div style="margin-bottom: 1.75rem;">
+                <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.5rem;">📥 Export Your Data</h4>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.75rem;">
+                    Download an offline copy of your entire financial history. Your data stays 100% private and on your device.
+                </p>
+
+                <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                    <button class="btn btn-primary" @onclick="ExportJson">
+                        <span>📄</span> <span>Export Full Backup (JSON)</span>
+                    </button>
+                    <button class="btn btn-secondary" @onclick="ExportCsv">
+                        <span>📊</span> <span>Export Transactions (CSV)</span>
+                    </button>
+                </div>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid var(--border-subtle); margin-bottom: 1.5rem;" />
+
+            <!-- Import Section -->
+            <div style="margin-bottom: 1.75rem;">
+                <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.5rem;">📤 Import & Restore Backup</h4>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.75rem;">
+                    Upload a previously exported JSON backup or CSV file from bank / spreadsheet.
+                </p>
+
+                <div class="form-group">
+                    <InputFile OnChange="HandleFileUpload" class="form-input" accept=".json,.csv" />
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ImportStatusMessage))
+                {
+                    <div style="font-size: 0.85rem; font-weight: 600; color: var(--accent-emerald); margin-bottom: 0.5rem;">
+                        @ImportStatusMessage
+                    </div>
+                }
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid var(--border-subtle); margin-bottom: 1.5rem;" />
+
+            <!-- Danger Zone -->
+            <div style="background-color: var(--accent-rose-subtle); border-radius: var(--radius-md); padding: 1rem;">
+                <h4 style="font-size: 0.9rem; font-weight: 700; color: var(--accent-rose-text); margin-bottom: 0.35rem;">⚠️ Danger Zone</h4>
+                <p style="font-size: 0.78rem; color: var(--accent-rose-text); margin-bottom: 0.75rem;">
+                    Erase all local storage data and reset SpendLog to initial state.
+                </p>
+                <button class="btn btn-danger" style="font-size: 0.8rem;" @onclick="ClearAllData">
+                    Clear All Local Data
+                </button>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem;">
+                <button class="btn btn-secondary" @onclick="Close">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsOpen = false;
+    private string ImportStatusMessage = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        State.OnOpenBackupModal += HandleOpenModal;
+    }
+
+    private void HandleOpenModal()
+    {
+        IsOpen = true;
+        ImportStatusMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task ExportJson()
+    {
+        var json = await ExportImportService.ExportToJsonAsync();
+        var fileName = $"SpendLog_Backup_{DateTime.Now:yyyyMMdd_HHmmss}.json";
+        await JS.InvokeVoidAsync("spendLogStorage.downloadFile", fileName, "application/json", json);
+        State.ShowToast("JSON backup downloaded", "success");
+    }
+
+    private async Task ExportCsv()
+    {
+        var csv = await ExportImportService.ExportToCsvAsync();
+        var fileName = $"SpendLog_Expenses_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
+        await JS.InvokeVoidAsync("spendLogStorage.downloadFile", fileName, "text/csv", csv);
+        State.ShowToast("CSV spreadsheet downloaded", "success");
+    }
+
+    private async Task HandleFileUpload(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+
+        using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+        using var reader = new StreamReader(stream);
+        var content = await reader.ReadToEndAsync();
+
+        if (file.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            var success = await ExportImportService.ImportFromJsonAsync(content, merge: false);
+            if (success)
+            {
+                ImportStatusMessage = $"✓ Successfully restored vault from {file.Name}!";
+                State.ShowToast("Restored backup successfully", "success");
+                await State.RefreshSummaryAsync();
+            }
+            else
+            {
+                ImportStatusMessage = "✕ Failed to restore JSON backup. Check format.";
+                State.ShowToast("Invalid backup format", "danger");
+            }
+        }
+        else if (file.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            var count = await ExportImportService.ImportFromCsvAsync(content);
+            ImportStatusMessage = $"✓ Successfully imported {count} transactions from {file.Name}!";
+            State.ShowToast($"Imported {count} items from CSV", "success");
+            await State.RefreshSummaryAsync();
+        }
+    }
+
+    private async Task ClearAllData()
+    {
+        await StorageService.ClearAsync();
+        State.ShowToast("Local data reset", "warning");
+        await State.InitializeAsync();
+        Close();
+    }
+
+    private void Close()
+    {
+        IsOpen = false;
+    }
+
+    public void Dispose()
+    {
+        State.OnOpenBackupModal -= HandleOpenModal;
+    }
+}

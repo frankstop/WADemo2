@@ -1,0 +1,150 @@
+@page "/transactions"
+@inject AppStateContainer State
+@inject IExpenseService ExpenseService
+
+<div class="transactions-page-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <h2 style="font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em;">📋 Transaction Ledger</h2>
+            <p style="font-size: 0.875rem; color: var(--text-muted);">Search, filter, and inspect your full offline transaction history.</p>
+        </div>
+        <button class="btn btn-accent" @onclick="() => State.OpenAddExpenseModal()">
+            <span>➕</span> <span>Log Spend</span>
+        </button>
+    </div>
+
+    <!-- Quick Timeframe Filter Tabs -->
+    <div style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem; overflow-x: auto; padding-bottom: 0.25rem;">
+        <button class="btn @(TimeframeFilter == "all" ? "btn-primary" : "btn-secondary")" style="font-size: 0.8rem; padding: 0.35rem 0.8rem;" @onclick='() => SetTimeframe("all")'>All Records</button>
+        <button class="btn @(TimeframeFilter == "this_month" ? "btn-primary" : "btn-secondary")" style="font-size: 0.8rem; padding: 0.35rem 0.8rem;" @onclick='() => SetTimeframe("this_month")'>This Month</button>
+        <button class="btn @(TimeframeFilter == "last_month" ? "btn-primary" : "btn-secondary")" style="font-size: 0.8rem; padding: 0.35rem 0.8rem;" @onclick='() => SetTimeframe("last_month")'>Last Month</button>
+        <button class="btn @(TimeframeFilter == "last_30_days" ? "btn-primary" : "btn-secondary")" style="font-size: 0.8rem; padding: 0.35rem 0.8rem;" @onclick='() => SetTimeframe("last_30_days")'>Last 30 Days</button>
+        <button class="btn @(TimeframeFilter == "ytd" ? "btn-primary" : "btn-secondary")" style="font-size: 0.8rem; padding: 0.35rem 0.8rem;" @onclick='() => SetTimeframe("ytd")'>Year to Date</button>
+    </div>
+
+    <!-- Search & Filter Controls -->
+    <ExpenseFilterBar 
+        SearchTerm="@SearchTerm" SearchTermChanged="OnSearchChanged"
+        SelectedCategoryId="@SelectedCategoryId" SelectedCategoryIdChanged="OnCategoryChanged"
+        SelectedPaymentMethod="@SelectedPaymentMethod" SelectedPaymentMethodChanged="OnPaymentChanged"
+        SortOption="@SortOption" SortOptionChanged="OnSortChanged" />
+
+    <!-- Results Summary Bar -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; font-size: 0.85rem; color: var(--text-muted);">
+        <span>Showing <strong>@FilteredExpenses.Count</strong> transactions</span>
+        <span>Filtered Total: <strong class="num" style="color: var(--text-primary); font-size: 1rem;">@State.FormatCurrency(FilteredTotal)</strong></span>
+    </div>
+
+    <!-- Transaction List -->
+    @if (FilteredExpenses.Count == 0)
+    {
+        <div class="card" style="text-align: center; padding: 3.5rem 1rem; color: var(--text-muted);">
+            <span style="font-size: 2.5rem; display: block; margin-bottom: 0.5rem;">🔍</span>
+            <p style="font-weight: 600; font-size: 1.1rem; color: var(--text-primary);">No matching transactions found</p>
+            <p style="font-size: 0.85rem; margin-top: 0.25rem;">Try adjusting your search query, filters, or time range.</p>
+        </div>
+    }
+    else
+    {
+        <div class="transactions-table-wrapper">
+            @foreach (var item in FilteredExpenses)
+            {
+                <ExpenseRow Item="item" OnDeleted="LoadExpenses" @key="item.Id" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<ExpenseItem> AllExpenses = new();
+    private string SearchTerm = string.Empty;
+    private string SelectedCategoryId = string.Empty;
+    private string SelectedPaymentMethod = string.Empty;
+    private string SortOption = "date_desc";
+    private string TimeframeFilter = "this_month";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadExpenses();
+    }
+
+    private async Task LoadExpenses()
+    {
+        AllExpenses = await ExpenseService.GetAllExpensesAsync();
+    }
+
+    private void SetTimeframe(string timeframe)
+    {
+        TimeframeFilter = timeframe;
+    }
+
+    private void OnSearchChanged(string val) => SearchTerm = val;
+    private void OnCategoryChanged(string val) => SelectedCategoryId = val;
+    private void OnPaymentChanged(string val) => SelectedPaymentMethod = val;
+    private void OnSortChanged(string val) => SortOption = val;
+
+    private List<ExpenseItem> FilteredExpenses
+    {
+        get
+        {
+            var query = AllExpenses.AsEnumerable();
+
+            // Timeframe filtering
+            var today = DateTime.Today;
+            if (TimeframeFilter == "this_month")
+            {
+                query = query.Where(e => e.Date.Year == today.Year && e.Date.Month == today.Month);
+            }
+            else if (TimeframeFilter == "last_month")
+            {
+                var lastMonth = today.AddMonths(-1);
+                query = query.Where(e => e.Date.Year == lastMonth.Year && e.Date.Month == lastMonth.Month);
+            }
+            else if (TimeframeFilter == "last_30_days")
+            {
+                var threshold = today.AddDays(-30);
+                query = query.Where(e => e.Date.Date >= threshold);
+            }
+            else if (TimeframeFilter == "ytd")
+            {
+                query = query.Where(e => e.Date.Year == today.Year);
+            }
+
+            // Category filter
+            if (!string.IsNullOrWhiteSpace(SelectedCategoryId))
+            {
+                query = query.Where(e => e.CategoryId == SelectedCategoryId);
+            }
+
+            // Payment method filter
+            if (!string.IsNullOrWhiteSpace(SelectedPaymentMethod))
+            {
+                query = query.Where(e => string.Equals(e.PaymentMethod, SelectedPaymentMethod, StringComparison.OrdinalIgnoreCase));
+            }
+
+            // Search term
+            if (!string.IsNullOrWhiteSpace(SearchTerm))
+            {
+                var term = SearchTerm.Trim().ToLowerInvariant();
+                query = query.Where(e =>
+                    e.Title.ToLowerInvariant().Contains(term) ||
+                    e.CategoryName.ToLowerInvariant().Contains(term) ||
+                    (e.Notes != null && e.Notes.ToLowerInvariant().Contains(term)) ||
+                    e.Tags.Any(t => t.ToLowerInvariant().Contains(term)));
+            }
+
+            // Sorting
+            query = SortOption switch
+            {
+                "date_asc" => query.OrderBy(e => e.Date).ThenBy(e => e.CreatedAt),
+                "amount_desc" => query.OrderByDescending(e => e.Amount),
+                "amount_asc" => query.OrderBy(e => e.Amount),
+                _ => query.OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt)
+            };
+
+            return query.ToList();
+        }
+    }
+
+    private decimal FilteredTotal => FilteredExpenses.Sum(e => e.Amount);
+}

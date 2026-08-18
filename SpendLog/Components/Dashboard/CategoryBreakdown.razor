@@ -1,0 +1,75 @@
+@inject AppStateContainer State
+
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">
+            <span>📊</span>
+            <span>Category Distribution</span>
+        </div>
+        <button class="btn btn-ghost" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;" @onclick="() => State.OpenCategoryModal()">
+            Manage
+        </button>
+    </div>
+
+    @if (State.CurrentSummary.CategorySummaries.Count == 0)
+    {
+        <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+            <span style="font-size: 2rem; display: block; margin-bottom: 0.5rem;">📂</span>
+            <p>No expenses recorded for this period yet.</p>
+        </div>
+    }
+    else
+    {
+        <div class="chart-container-donut">
+            <div class="donut-svg-wrapper">
+                <svg viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="var(--bg-surface-raised)" stroke-width="12" />
+                    
+                    @{
+                        decimal cumulativePercentage = 0;
+                        const decimal circumference = 251.3274m; // 2 * pi * 40
+                    }
+
+                    @foreach (var cat in State.CurrentSummary.CategorySummaries)
+                    {
+                        var strokeDash = (cat.Percentage / 100m) * circumference;
+                        var strokeOffset = -(cumulativePercentage / 100m) * circumference;
+                        cumulativePercentage += cat.Percentage;
+
+                        <circle cx="50" cy="50" r="40"
+                                fill="transparent"
+                                stroke="@cat.Color"
+                                stroke-width="12"
+                                stroke-dasharray="@strokeDash.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) @circumference.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"
+                                stroke-dashoffset="@strokeOffset.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"
+                                style="transition: stroke-dasharray 0.5s ease, stroke-dashoffset 0.5s ease; cursor: pointer;">
+                            <title>@cat.Name: @State.FormatCurrency(cat.TotalAmount) (@cat.Percentage.ToString("F1")%)</title>
+                        </circle>
+                    }
+                </svg>
+
+                <div class="donut-center-content">
+                    <span class="donut-center-label">Total</span>
+                    <div class="donut-center-value num">@State.FormatCurrency(State.CurrentSummary.TotalSpent)</div>
+                </div>
+            </div>
+
+            <div class="category-legend-list">
+                @foreach (var cat in State.CurrentSummary.CategorySummaries.Take(6))
+                {
+                    <div class="category-legend-item">
+                        <div class="cat-legend-left">
+                            <span class="cat-color-dot" style="background-color: @cat.Color;"></span>
+                            <span style="margin-right: 0.2rem;">@cat.Icon</span>
+                            <span class="cat-legend-name">@cat.Name</span>
+                        </div>
+                        <div class="cat-legend-right">
+                            <span class="cat-legend-amount num">@State.FormatCurrency(cat.TotalAmount)</span>
+                            <span class="cat-legend-pct num">@cat.Percentage.ToString("F0")%</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

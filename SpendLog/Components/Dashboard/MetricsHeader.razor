@@ -1,0 +1,93 @@
+@inject AppStateContainer State
+
+<div class="metrics-overview-grid">
+    <!-- Card 1: Safe Daily Spend (Highlight) -->
+    <div class="metric-card highlight">
+        <div class="metric-card-top">
+            <span class="metric-card-label">Safe Daily Spend</span>
+            <span class="metric-card-icon">⚡</span>
+        </div>
+        <div class="metric-card-value num">
+            @State.FormatCurrency(State.CurrentSummary.SafeDailySpend)
+        </div>
+        <div class="metric-card-sub">
+            <span>@State.CurrentSummary.DaysRemaining days left in @GetMonthName(State.SelectedMonth)</span>
+        </div>
+    </div>
+
+    <!-- Card 2: Total Spent vs Budget Ceiling -->
+    <div class="metric-card">
+        <div class="metric-card-top">
+            <span class="metric-card-label">Total Month Spend</span>
+            <span class="metric-card-icon">💳</span>
+        </div>
+        <div class="metric-card-value num">
+            @State.FormatCurrency(State.CurrentSummary.TotalSpent)
+        </div>
+        <div class="metric-card-sub">
+            <span>Budget Ceiling: <strong>@State.FormatCurrency(State.CurrentBudget.TargetAmount)</strong> (@State.CurrentSummary.BudgetPercentage.ToString("F0")%)</span>
+        </div>
+    </div>
+
+    <!-- Card 3: Remaining Budget -->
+    <div class="metric-card">
+        <div class="metric-card-top">
+            <span class="metric-card-label">Remaining Budget</span>
+            <span class="metric-card-icon">🛡️</span>
+        </div>
+        <div class="metric-card-value num" style="color: @(State.CurrentSummary.OverspendAmount > 0 ? "var(--accent-rose)" : "var(--accent-emerald)")">
+            @(State.CurrentSummary.OverspendAmount > 0 
+                ? "-" + State.FormatCurrency(State.CurrentSummary.OverspendAmount) 
+                : State.FormatCurrency(State.CurrentSummary.RemainingBudget))
+        </div>
+        <div class="metric-card-sub">
+            @if (State.CurrentSummary.OverspendAmount > 0)
+            {
+                <span style="color: var(--accent-rose); font-weight: 700;">Over budget by @State.FormatCurrency(State.CurrentSummary.OverspendAmount)</span>
+            }
+            else
+            {
+                <span>Available for rest of month</span>
+            }
+        </div>
+    </div>
+
+    <!-- Card 4: Pacing Health Velocity -->
+    <div class="metric-card">
+        <div class="metric-card-top">
+            <span class="metric-card-label">Spending Pacing</span>
+            <span class="metric-card-icon">⏱️</span>
+        </div>
+        <div class="metric-card-value" style="font-size: 1.35rem; display: flex; align-items: center; gap: 0.5rem;">
+            @switch (State.CurrentSummary.PacingStatus)
+            {
+                case PacingStatus.UnderPace:
+                    <span class="pacing-badge under">✓ Under Pace</span>
+                    break;
+                case PacingStatus.OnEdge:
+                    <span class="pacing-badge edge">⚠️ Near Pace Limit</span>
+                    break;
+                case PacingStatus.OverPace:
+                    <span class="pacing-badge over">🛑 Over Pacing</span>
+                    break;
+            }
+        </div>
+        <div class="metric-card-sub">
+            @if (State.CurrentSummary.PacingDelta <= 0)
+            {
+                <span>Ahead by @State.FormatCurrency(Math.Abs(State.CurrentSummary.PacingDelta)) vs benchmark</span>
+            }
+            else
+            {
+                <span>Ahead of spend curve by @State.FormatCurrency(State.CurrentSummary.PacingDelta)</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string GetMonthName(int month)
+    {
+        return System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month);
+    }
+}

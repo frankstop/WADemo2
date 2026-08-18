@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SpendLog.Tests/SpendLog.Tests.csproj" />
+  <Project Path="SpendLog/SpendLog.csproj" />
+</Solution>

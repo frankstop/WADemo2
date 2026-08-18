@@ -1,0 +1,65 @@
+@inject AppStateContainer State
+@inject IExpenseService ExpenseService
+@inject IJSRuntime JS
+
+<div class="transaction-row">
+    <div class="tx-left">
+        <div class="tx-cat-icon" style="background-color: @(Item.CategoryColor + "20"); color: @Item.CategoryColor;">
+            <span>@Item.CategoryIcon</span>
+        </div>
+        <div class="tx-details">
+            <span class="tx-title">@Item.Title</span>
+            <div class="tx-meta">
+                <span>@Item.Date.ToString("MMM dd, yyyy")</span>
+                <span>•</span>
+                <span style="font-weight: 600; color: var(--text-secondary);">@Item.CategoryName</span>
+                <span>•</span>
+                <span>@Item.PaymentMethod</span>
+                @if (Item.IsRecurring)
+                {
+                    <span>•</span>
+                    <span title="Recurring Expense">🔁</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Item.Notes))
+                {
+                    <span>•</span>
+                    <span title="@Item.Notes">📝</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="tx-right">
+        <div class="tx-amount num">
+            @State.FormatCurrency(Item.Amount)
+        </div>
+        <div class="tx-actions">
+            <button class="btn btn-ghost btn-icon" style="width: 32px; height: 32px;" title="Edit" @onclick="() => State.OpenAddExpenseModal(Item)">
+                <span>✏️</span>
+            </button>
+            <button class="btn btn-ghost btn-icon" style="width: 32px; height: 32px; color: var(--accent-rose);" title="Delete" @onclick="HandleDelete">
+                <span>🗑️</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ExpenseItem Item { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnDeleted { get; set; }
+
+    private async Task HandleDelete()
+    {
+        var success = await ExpenseService.DeleteExpenseAsync(Item.Id);
+        if (success)
+        {
+            await JS.InvokeVoidAsync("spendLogStorage.playTone", "delete");
+            State.ShowToast($"Removed '{Item.Title}'", "warning");
+            await State.RefreshSummaryAsync();
+            await OnDeleted.InvokeAsync();
+        }
+    }
+}

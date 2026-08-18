@@ -1,0 +1,127 @@
+@page "/"
+@page "/dashboard"
+@inject AppStateContainer State
+@inject IExpenseService ExpenseService
+@inject IJSRuntime JS
+
+<div class="dashboard-page-container">
+    <!-- Month Navigation Bar -->
+    <div class="month-selector-bar">
+        <div class="month-nav-controls">
+            <button class="btn btn-secondary btn-icon" @onclick="PreviousMonth" title="Previous Month">
+                <span>◀</span>
+            </button>
+            <div class="month-title-display">
+                <span>@GetMonthYearLabel()</span>
+            </div>
+            <button class="btn btn-secondary btn-icon" @onclick="NextMonth" title="Next Month">
+                <span>▶</span>
+            </button>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+            @if (!IsCurrentMonthSelected())
+            {
+                <button class="btn btn-ghost" style="font-size: 0.82rem;" @onclick="GoToCurrentMonth">
+                    Jump to Current Month
+                </button>
+            }
+            <button class="btn btn-accent" @onclick="() => State.OpenAddExpenseModal()">
+                <span>➕</span> <span>Log Spend</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Top Level Financial Health Metrics Cards -->
+    <MetricsHeader />
+
+    <!-- Burn Velocity & Pacing Progress Bar -->
+    <PacingGauge />
+
+    <!-- Analytical Visualizations Grid -->
+    <div class="dashboard-columns-grid">
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <!-- Category Distribution Donut Chart -->
+            <CategoryBreakdown />
+
+            <!-- Daily Expenditure Trend Bar Graph -->
+            <WeeklyTrendChart />
+        </div>
+
+        <!-- Recent Transactions Column -->
+        <div class="card" style="display: flex; flex-direction: column;">
+            <div class="card-header">
+                <div class="card-title">
+                    <span>🧾</span>
+                    <span>Recent Purchases</span>
+                </div>
+                <NavLink href="transactions" class="btn btn-ghost" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;">
+                    Full Ledger →
+                </NavLink>
+            </div>
+
+            @if (RecentExpenses == null || RecentExpenses.Count == 0)
+            {
+                <div style="text-align: center; padding: 3rem 1rem; color: var(--text-muted); margin: auto;">
+                    <span style="font-size: 2.5rem; display: block; margin-bottom: 0.5rem;">💸</span>
+                    <p style="font-weight: 600;">No spending recorded for @GetMonthYearLabel()</p>
+                    <p style="font-size: 0.8rem; margin-top: 0.25rem;">Click "Log Spend" above to register your first purchase.</p>
+                </div>
+            }
+            else
+            {
+                <div class="transactions-table-wrapper" style="overflow-y: auto; max-height: 580px; padding-right: 0.25rem;">
+                    @foreach (var item in RecentExpenses.Take(10))
+                    {
+                        <ExpenseRow Item="item" OnDeleted="LoadData" @key="item.Id" />
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<ExpenseItem> RecentExpenses = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        RecentExpenses = await ExpenseService.GetExpensesForMonthAsync(State.SelectedYear, State.SelectedMonth);
+    }
+
+    private async Task PreviousMonth()
+    {
+        var current = new DateTime(State.SelectedYear, State.SelectedMonth, 1).AddMonths(-1);
+        await State.SetSelectedMonthAsync(current.Year, current.Month);
+        await LoadData();
+    }
+
+    private async Task NextMonth()
+    {
+        var current = new DateTime(State.SelectedYear, State.SelectedMonth, 1).AddMonths(1);
+        await State.SetSelectedMonthAsync(current.Year, current.Month);
+        await LoadData();
+    }
+
+    private async Task GoToCurrentMonth()
+    {
+        await State.SetSelectedMonthAsync(DateTime.Today.Year, DateTime.Today.Month);
+        await LoadData();
+    }
+
+    private bool IsCurrentMonthSelected()
+    {
+        return State.SelectedYear == DateTime.Today.Year && State.SelectedMonth == DateTime.Today.Month;
+    }
+
+    private string GetMonthYearLabel()
+    {
+        var date = new DateTime(State.SelectedYear, State.SelectedMonth, 1);
+        return date.ToString("MMMM yyyy");
+    }
+}

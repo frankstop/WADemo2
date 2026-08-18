@@ -1,0 +1,39 @@
+@inject AppStateContainer State
+@implements IDisposable
+
+<div class="toast-container">
+    @foreach (var toast in ActiveToasts)
+    {
+        <div class="toast-item @toast.Type" @key="toast.Id">
+            <span>@(toast.Type == "success" ? "✓" : toast.Type == "warning" ? "⚠️" : toast.Type == "danger" ? "✕" : "ℹ️")</span>
+            <span>@toast.Message</span>
+        </div>
+    }
+</div>
+
+@code {
+    private List<ToastNotification> ActiveToasts = new();
+
+    protected override void OnInitialized()
+    {
+        State.OnToast += HandleToast;
+    }
+
+    private void HandleToast(ToastNotification toast)
+    {
+        ActiveToasts.Add(toast);
+        StateHasChanged();
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(toast.DurationMs);
+            ActiveToasts.Remove(toast);
+            await InvokeAsync(StateHasChanged);
+        });
+    }
+
+    public void Dispose()
+    {
+        State.OnToast -= HandleToast;
+    }
+}

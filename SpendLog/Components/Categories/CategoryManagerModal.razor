@@ -1,0 +1,138 @@
+@inject AppStateContainer State
+@inject ICategoryService CategoryService
+@implements IDisposable
+
+@if (IsOpen)
+{
+    <div class="modal-backdrop" @onclick="Close">
+        <div class="modal-dialog-box" @onclick:stopPropagation="true" style="max-width: 580px;">
+            <div class="modal-header-section">
+                <span class="modal-title-text">🏷️ Category Manager</span>
+                <button class="btn btn-ghost btn-icon" @onclick="Close">✕</button>
+            </div>
+
+            <!-- Existing Categories List -->
+            <div style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 240px; overflow-y: auto; margin-bottom: 1.5rem; padding-right: 0.25rem;">
+                @foreach (var cat in State.Categories)
+                {
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; background-color: var(--bg-surface-raised); border-radius: var(--radius-md);">
+                        <div style="display: flex; align-items: center; gap: 0.6rem;">
+                            <span style="font-size: 1.25rem;">@cat.Icon</span>
+                            <div>
+                                <span style="font-weight: 700; color: var(--text-primary);">@cat.Name</span>
+                                @if (cat.MonthlyBudgetCap.HasValue && cat.MonthlyBudgetCap.Value > 0)
+                                {
+                                    <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.5rem;">
+                                        Cap: @State.FormatCurrency(cat.MonthlyBudgetCap.Value)
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.4rem;">
+                            <span style="width: 14px; height: 14px; border-radius: 50%; background-color: @cat.Color; display: inline-block;"></span>
+                            <button class="btn btn-ghost btn-icon" style="width: 28px; height: 28px; color: var(--accent-rose);" @onclick="() => DeleteCategory(cat.Id)">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Add / Edit Category Form -->
+            <div style="background-color: var(--bg-surface-raised); border-radius: var(--radius-lg); padding: 1rem; border: 1px solid var(--border-subtle);">
+                <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 0.75rem;">➕ Add Custom Category</div>
+                
+                <div style="display: grid; grid-template-columns: 80px 1fr; gap: 0.5rem; margin-bottom: 0.75rem;">
+                    <div class="form-group">
+                        <label class="form-label">Emoji</label>
+                        <input type="text" class="form-input" @bind="NewCategory.Icon" style="text-align: center;" placeholder="🏷️" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Category Name</label>
+                        <input type="text" class="form-input" @bind="NewCategory.Name" placeholder="e.g. Travel, Gym, Books..." />
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.75rem;">
+                    <div class="form-group">
+                        <label class="form-label">Color (Hex)</label>
+                        <input type="color" class="form-input" @bind="NewCategory.Color" style="height: 38px; padding: 2px;" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Budget Cap (Optional)</label>
+                        <input type="number" step="1" min="0" class="form-input" @bind="NewCategory.MonthlyBudgetCap" placeholder="e.g. 200" />
+                    </div>
+                </div>
+
+                <button class="btn btn-primary" style="width: 100%;" @onclick="SaveNewCategory">
+                    Add Category
+                </button>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem;">
+                <button class="btn btn-ghost" style="font-size: 0.8rem;" @onclick="ResetDefaults">
+                    Reset Defaults
+                </button>
+                <button class="btn btn-secondary" @onclick="Close">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsOpen = false;
+    private ExpenseCategory NewCategory = new() { Icon = "🏷️", Color = "#10b981" };
+
+    protected override void OnInitialized()
+    {
+        State.OnOpenCategoryModal += HandleOpenModal;
+    }
+
+    private void HandleOpenModal()
+    {
+        IsOpen = true;
+        NewCategory = new ExpenseCategory { Icon = "🏷️", Color = "#10b981" };
+        StateHasChanged();
+    }
+
+    private async Task SaveNewCategory()
+    {
+        if (string.IsNullOrWhiteSpace(NewCategory.Name))
+        {
+            State.ShowToast("Please enter a category name", "warning");
+            return;
+        }
+
+        await CategoryService.SaveCategoryAsync(NewCategory);
+        State.ShowToast($"Added category '{NewCategory.Name}'", "success");
+        await State.RefreshSummaryAsync();
+        NewCategory = new ExpenseCategory { Icon = "🏷️", Color = "#10b981" };
+    }
+
+    private async Task DeleteCategory(string id)
+    {
+        await CategoryService.DeleteCategoryAsync(id);
+        State.ShowToast("Category removed", "warning");
+        await State.RefreshSummaryAsync();
+    }
+
+    private async Task ResetDefaults()
+    {
+        await CategoryService.ResetToDefaultsAsync();
+        State.ShowToast("Restored default categories", "success");
+        await State.RefreshSummaryAsync();
+    }
+
+    private void Close()
+    {
+        IsOpen = false;
+    }
+
+    public void Dispose()
+    {
+        State.OnOpenCategoryModal -= HandleOpenModal;
+    }
+}

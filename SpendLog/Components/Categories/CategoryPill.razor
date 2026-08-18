@@ -1,0 +1,10 @@
+<span class="category-pill" style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem; border-radius: var(--radius-full); font-size: 0.78rem; font-weight: 700; background-color: @(Color + "18"); color: @Color;">
+    <span>@Icon</span>
+    <span>@Name</span>
+</span>
+
+@code {
+    [Parameter] public string Name { get; set; } = string.Empty;
+    [Parameter] public string Icon { get; set; } = "📁";
+    [Parameter] public string Color { get; set; } = "#10b981";
+}

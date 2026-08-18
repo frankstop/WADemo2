@@ -1,0 +1,26 @@
+## .NET and Blazor
+bin/
+obj/
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/
+.idea/
+
+## Build results
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+build/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+
+## Node / OS
+.DS_Store
+Thumbs.db
+*.swp
+*~

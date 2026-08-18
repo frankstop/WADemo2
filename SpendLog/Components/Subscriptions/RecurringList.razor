@@ -1,0 +1,263 @@
+@inject AppStateContainer State
+@inject IBudgetService BudgetService
+@inject IJSRuntime JS
+
+<div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+        <div>
+            <h2 style="font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em;">🔁 Subscriptions & Fixed Bills</h2>
+            <p style="font-size: 0.875rem; color: var(--text-muted);">Track your fixed monthly commitments, software subscriptions, and memberships.</p>
+        </div>
+        <button class="btn btn-primary" @onclick="OpenAddModal">
+            <span>➕</span> <span>Add Subscription</span>
+        </button>
+    </div>
+
+    <!-- Summary Stats -->
+    <div class="metrics-overview-grid" style="margin-bottom: 2rem;">
+        <div class="metric-card">
+            <div class="metric-card-top">
+                <span class="metric-card-label">Monthly Fixed Total</span>
+                <span class="metric-card-icon">📅</span>
+            </div>
+            <div class="metric-card-value num">
+                @State.FormatCurrency(MonthlyTotal)
+            </div>
+            <div class="metric-card-sub">
+                <span>Calculated per month</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-card-top">
+                <span class="metric-card-label">Annualized Fixed Cost</span>
+                <span class="metric-card-icon">💼</span>
+            </div>
+            <div class="metric-card-value num">
+                @State.FormatCurrency(AnnualTotal)
+            </div>
+            <div class="metric-card-sub">
+                <span>Total yearly obligation</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-card-top">
+                <span class="metric-card-label">Active Services</span>
+                <span class="metric-card-icon">⚡</span>
+            </div>
+            <div class="metric-card-value num">
+                @State.Subscriptions.Count(s => s.IsActive)
+            </div>
+            <div class="metric-card-sub">
+                <span>@State.Subscriptions.Count total registered</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subscriptions List -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">
+                <span>📋</span>
+                <span>Recurring Commitments</span>
+            </div>
+        </div>
+
+        @if (State.Subscriptions.Count == 0)
+        {
+            <div style="text-align: center; padding: 3rem; color: var(--text-muted);">
+                <span style="font-size: 2.5rem; display: block; margin-bottom: 0.5rem;">🔁</span>
+                <p>No subscriptions recorded yet. Click "Add Subscription" to start tracking.</p>
+            </div>
+        }
+        else
+        {
+            <div class="transactions-table-wrapper">
+                @foreach (var sub in State.Subscriptions)
+                {
+                    var daysUntil = (sub.NextBillingDate.Date - DateTime.Today).Days;
+                    var isDueSoon = daysUntil >= 0 && daysUntil <= 7;
+
+                    <div class="transaction-row">
+                        <div class="tx-left">
+                            <div class="tx-cat-icon" style="background-color: @(sub.CategoryColor + "20"); color: @sub.CategoryColor;">
+                                <span>@sub.CategoryIcon</span>
+                            </div>
+                            <div class="tx-details">
+                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                    <span class="tx-title">@sub.Name</span>
+                                    @if (isDueSoon)
+                                    {
+                                        <span class="pacing-badge edge" style="font-size: 0.7rem; padding: 1px 6px;">Due in @daysUntil d</span>
+                                    }
+                                </div>
+                                <div class="tx-meta">
+                                    <span>@sub.Cycle</span>
+                                    <span>•</span>
+                                    <span>Next: @sub.NextBillingDate.ToString("MMM dd, yyyy")</span>
+                                    <span>•</span>
+                                    <span>@sub.CategoryName</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tx-right">
+                            <div style="text-align: right;">
+                                <div class="tx-amount num">@State.FormatCurrency(sub.Amount)</div>
+                                <div style="font-size: 0.75rem; color: var(--text-muted);">~@State.FormatCurrency(sub.MonthlyEquivalent)/mo</div>
+                            </div>
+                            <div class="tx-actions">
+                                <button class="btn btn-ghost btn-icon" style="width: 32px; height: 32px;" @onclick="() => EditSubscription(sub)">✏️</button>
+                                <button class="btn btn-ghost btn-icon" style="width: 32px; height: 32px; color: var(--accent-rose);" @onclick="() => DeleteSubscription(sub.Id)">🗑️</button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal to Add/Edit Subscription -->
+@if (IsModalOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseModal">
+        <div class="modal-dialog-box" @onclick:stopPropagation="true">
+            <div class="modal-header-section">
+                <span class="modal-title-text">@(IsEditing ? "✏️ Edit Subscription" : "➕ Add Subscription")</span>
+                <button class="btn btn-ghost btn-icon" @onclick="CloseModal">✕</button>
+            </div>
+
+            <form @onsubmit="SaveSubscription">
+                <div class="form-group">
+                    <label class="form-label">Service / Bill Name</label>
+                    <input type="text" class="form-input" @bind="CurrentModel.Name" placeholder="e.g. Netflix, Gym, Internet..." required />
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                    <div class="form-group">
+                        <label class="form-label">Amount (@State.Settings.CurrencySymbol)</label>
+                        <input type="number" step="0.01" min="0.01" class="form-input" @bind="CurrentModel.Amount" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Billing Cycle</label>
+                        <select class="form-input" @bind="CurrentModel.Cycle">
+                            <option value="@BillingCycle.Monthly">Monthly</option>
+                            <option value="@BillingCycle.Yearly">Yearly</option>
+                            <option value="@BillingCycle.Weekly">Weekly</option>
+                            <option value="@BillingCycle.Quarterly">Quarterly</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                    <div class="form-group">
+                        <label class="form-label">Category</label>
+                        <select class="form-input" @bind="CurrentModel.CategoryId">
+                            @foreach (var cat in State.Categories)
+                            {
+                                <option value="@cat.Id">@cat.Icon @cat.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Next Due Date</label>
+                        <input type="date" class="form-input" @bind="NextDueDate" required />
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Subscription</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsModalOpen = false;
+    private bool IsEditing = false;
+    private RecurringSubscription CurrentModel = new();
+    private DateTime NextDueDate = DateTime.Today.AddDays(7);
+
+    private decimal MonthlyTotal => State.Subscriptions.Where(s => s.IsActive).Sum(s => s.MonthlyEquivalent);
+    private decimal AnnualTotal => State.Subscriptions.Where(s => s.IsActive).Sum(s => s.AnnualCost);
+
+    private void OpenAddModal()
+    {
+        IsEditing = false;
+        var defaultCat = State.Categories.FirstOrDefault() ?? new ExpenseCategory { Id = "cat_tech", Name = "Tech", Icon = "💻", Color = "#8b5cf6" };
+        CurrentModel = new RecurringSubscription
+        {
+            CategoryId = defaultCat.Id,
+            CategoryName = defaultCat.Name,
+            CategoryIcon = defaultCat.Icon,
+            CategoryColor = defaultCat.Color,
+            Cycle = BillingCycle.Monthly,
+            NextBillingDate = DateTime.Today.AddDays(7)
+        };
+        NextDueDate = CurrentModel.NextBillingDate;
+        IsModalOpen = true;
+    }
+
+    private void EditSubscription(RecurringSubscription sub)
+    {
+        IsEditing = true;
+        CurrentModel = new RecurringSubscription
+        {
+            Id = sub.Id,
+            Name = sub.Name,
+            Amount = sub.Amount,
+            CategoryId = sub.CategoryId,
+            CategoryName = sub.CategoryName,
+            CategoryIcon = sub.CategoryIcon,
+            CategoryColor = sub.CategoryColor,
+            Cycle = sub.Cycle,
+            NextBillingDate = sub.NextBillingDate,
+            IsActive = sub.IsActive,
+            AutoLog = sub.AutoLog,
+            Notes = sub.Notes
+        };
+        NextDueDate = sub.NextBillingDate;
+        IsModalOpen = true;
+    }
+
+    private async Task SaveSubscription()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentModel.Name) || CurrentModel.Amount <= 0)
+        {
+            State.ShowToast("Please enter a valid name and amount", "warning");
+            return;
+        }
+
+        var cat = State.Categories.FirstOrDefault(c => c.Id == CurrentModel.CategoryId);
+        if (cat != null)
+        {
+            CurrentModel.CategoryName = cat.Name;
+            CurrentModel.CategoryIcon = cat.Icon;
+            CurrentModel.CategoryColor = cat.Color;
+        }
+
+        CurrentModel.NextBillingDate = NextDueDate;
+        await BudgetService.SaveSubscriptionAsync(CurrentModel);
+        State.ShowToast($"Saved subscription '{CurrentModel.Name}'", "success");
+        await State.RefreshSummaryAsync();
+        CloseModal();
+    }
+
+    private async Task DeleteSubscription(string id)
+    {
+        await BudgetService.DeleteSubscriptionAsync(id);
+        State.ShowToast("Subscription removed", "warning");
+        await State.RefreshSummaryAsync();
+    }
+
+    private void CloseModal()
+    {
+        IsModalOpen = false;
+    }
+}

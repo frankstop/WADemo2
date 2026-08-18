@@ -1,0 +1,211 @@
+@inject AppStateContainer State
+@inject IExpenseService ExpenseService
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (IsOpen)
+{
+    <div class="modal-backdrop" @onclick="Close">
+        <div class="modal-dialog-box" @onclick:stopPropagation="true">
+            <div class="modal-header-section">
+                <span class="modal-title-text">
+                    @(IsEditMode ? "✏️ Edit Purchase" : "💸 Log Spend")
+                </span>
+                <button class="btn btn-ghost btn-icon" @onclick="Close">✕</button>
+            </div>
+
+            <form @onsubmit="SaveExpense">
+                <!-- Amount Input -->
+                <div class="form-group" style="text-align: center;">
+                    <label class="form-label">Amount (@State.Settings.CurrencySymbol)</label>
+                    <div style="position: relative; max-width: 280px; margin: 0 auto; width: 100%;">
+                        <input type="number" step="0.01" min="0.01" class="form-input form-amount-input" @bind="Model.Amount" required autofocus placeholder="0.00" />
+                    </div>
+
+                    <!-- Quick amount preset chips -->
+                    <div class="quick-presets-row" style="justify-content: center; margin-top: 0.5rem;">
+                        <button type="button" class="preset-chip" @onclick="() => AddAmount(5)">+@State.Settings.CurrencySymbol 5</button>
+                        <button type="button" class="preset-chip" @onclick="() => AddAmount(10)">+@State.Settings.CurrencySymbol 10</button>
+                        <button type="button" class="preset-chip" @onclick="() => AddAmount(25)">+@State.Settings.CurrencySymbol 25</button>
+                        <button type="button" class="preset-chip" @onclick="() => AddAmount(50)">+@State.Settings.CurrencySymbol 50</button>
+                        <button type="button" class="preset-chip" @onclick="() => AddAmount(100)">+@State.Settings.CurrencySymbol 100</button>
+                    </div>
+                </div>
+
+                <!-- Category Selector Grid -->
+                <div class="form-group">
+                    <label class="form-label">Category</label>
+                    <div class="category-picker-grid">
+                        @foreach (var cat in State.Categories)
+                        {
+                            <div class="category-pick-card @(Model.CategoryId == cat.Id ? "selected" : "")"
+                                 @onclick="() => SelectCategory(cat)">
+                                <span class="category-pick-icon">@cat.Icon</span>
+                                <span class="category-pick-name">@cat.Name</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Description / Title -->
+                <div class="form-group">
+                    <label class="form-label">Description / Merchant</label>
+                    <input type="text" class="form-input" @bind="Model.Title" placeholder="e.g. Trader Joe's, Starbucks, Shell..." required />
+                </div>
+
+                <!-- Date & Payment Method Row -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                    <div class="form-group">
+                        <label class="form-label">Date</label>
+                        <input type="date" class="form-input" @bind="ExpenseDate" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Payment Method</label>
+                        <select class="form-input" @bind="Model.PaymentMethod">
+                            <option value="Card">💳 Card</option>
+                            <option value="Apple Pay">📱 Apple Pay / Google Pay</option>
+                            <option value="Cash">💵 Cash</option>
+                            <option value="Transfer">🏦 Bank Transfer</option>
+                            <option value="Direct Debit">📑 Direct Debit</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Notes / Memo -->
+                <div class="form-group">
+                    <label class="form-label">Notes (Optional)</label>
+                    <input type="text" class="form-input" @bind="Model.Notes" placeholder="Optional notes, tags, receipt info..." />
+                </div>
+
+                <!-- Recurring Checkbox -->
+                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.5rem;">
+                    <input type="checkbox" id="isRecurringCheck" @bind="Model.IsRecurring" style="width: 16px; height: 16px; cursor: pointer;" />
+                    <label for="isRecurringCheck" style="font-size: 0.85rem; font-weight: 600; cursor: pointer;">This is a recurring / subscription expense</label>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                    <button type="button" class="btn btn-secondary" @onclick="Close">Cancel</button>
+                    <button type="submit" class="btn btn-accent">
+                        @(IsEditMode ? "Save Changes" : "Log Purchase")
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsOpen = false;
+    private bool IsEditMode = false;
+    private ExpenseItem Model = new();
+    private DateTime ExpenseDate = DateTime.Today;
+
+    [Parameter]
+    public EventCallback OnExpenseSaved { get; set; }
+
+    protected override void OnInitialized()
+    {
+        State.OnOpenExpenseModal += HandleOpenModal;
+    }
+
+    private void HandleOpenModal(ExpenseItem? itemToEdit)
+    {
+        if (itemToEdit != null)
+        {
+            IsEditMode = true;
+            Model = new ExpenseItem
+            {
+                Id = itemToEdit.Id,
+                Amount = itemToEdit.Amount,
+                CategoryId = itemToEdit.CategoryId,
+                CategoryName = itemToEdit.CategoryName,
+                CategoryColor = itemToEdit.CategoryColor,
+                CategoryIcon = itemToEdit.CategoryIcon,
+                Title = itemToEdit.Title,
+                Date = itemToEdit.Date,
+                PaymentMethod = itemToEdit.PaymentMethod,
+                Notes = itemToEdit.Notes,
+                IsRecurring = itemToEdit.IsRecurring,
+                Tags = new List<string>(itemToEdit.Tags),
+                CreatedAt = itemToEdit.CreatedAt
+            };
+            ExpenseDate = itemToEdit.Date;
+        }
+        else
+        {
+            IsEditMode = false;
+            var defaultCat = State.Categories.FirstOrDefault() ?? new ExpenseCategory { Id = "cat_general", Name = "General", Color = "#6366f1", Icon = "💳" };
+            Model = new ExpenseItem
+            {
+                Amount = 0m,
+                CategoryId = defaultCat.Id,
+                CategoryName = defaultCat.Name,
+                CategoryColor = defaultCat.Color,
+                CategoryIcon = defaultCat.Icon,
+                Date = DateTime.Today,
+                PaymentMethod = "Card"
+            };
+            ExpenseDate = DateTime.Today;
+        }
+
+        IsOpen = true;
+        StateHasChanged();
+    }
+
+    private void SelectCategory(ExpenseCategory cat)
+    {
+        Model.CategoryId = cat.Id;
+        Model.CategoryName = cat.Name;
+        Model.CategoryColor = cat.Color;
+        Model.CategoryIcon = cat.Icon;
+    }
+
+    private void AddAmount(decimal delta)
+    {
+        Model.Amount += delta;
+    }
+
+    private async Task SaveExpense()
+    {
+        if (Model.Amount <= 0)
+        {
+            State.ShowToast("Please enter an amount greater than 0", "warning");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Model.Title))
+        {
+            State.ShowToast("Please enter a merchant or description", "warning");
+            return;
+        }
+
+        Model.Date = ExpenseDate;
+
+        if (IsEditMode)
+        {
+            await ExpenseService.UpdateExpenseAsync(Model);
+            State.ShowToast($"Updated '{Model.Title}' ({State.FormatCurrency(Model.Amount)})", "success");
+        }
+        else
+        {
+            await ExpenseService.AddExpenseAsync(Model);
+            State.ShowToast($"Logged '{Model.Title}' ({State.FormatCurrency(Model.Amount)})", "success");
+        }
+
+        await JS.InvokeVoidAsync("spendLogStorage.playTone", "success");
+        await State.RefreshSummaryAsync();
+        await OnExpenseSaved.InvokeAsync();
+        Close();
+    }
+
+    private void Close()
+    {
+        IsOpen = false;
+    }
+
+    public void Dispose()
+    {
+        State.OnOpenExpenseModal -= HandleOpenModal;
+    }
+}

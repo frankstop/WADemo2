@@ -1,0 +1,56 @@
+@inherits LayoutComponentBase
+@inject AppStateContainer State
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="spendlog-shell" @onkeydown="HandleKeyDown" tabindex="0">
+    <NavHeader />
+
+    <main>
+        @if (State.IsLoading)
+        {
+            <div style="display: flex; justify-content: center; align-items: center; height: 300px;">
+                <div class="loader-spinner"></div>
+            </div>
+        }
+        else
+        {
+            @Body
+        }
+    </main>
+
+    <!-- Global Modals & Notifications -->
+    <NotificationToast />
+    <ExpenseFormModal OnExpenseSaved="HandleStateUpdated" />
+    <CategoryManagerModal />
+    <SettingsModal />
+    <BackupRestoreModal />
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        State.OnChange += HandleStateUpdated;
+        await State.InitializeAsync();
+        await JS.InvokeVoidAsync("spendLogStorage.setTheme", State.Settings.Theme);
+    }
+
+    private void HandleStateUpdated()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        // Global hotkey 'N' for logging expense when not typing in input
+        if ((e.Key == "n" || e.Key == "N") && !e.CtrlKey && !e.AltKey && !e.MetaKey)
+        {
+            // State.OpenAddExpenseModal();
+        }
+    }
+
+    public void Dispose()
+    {
+        State.OnChange -= HandleStateUpdated;
+    }
+}

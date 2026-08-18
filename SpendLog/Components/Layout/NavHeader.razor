@@ -1,0 +1,64 @@
+@inject AppStateContainer State
+@inject IJSRuntime JS
+
+<header class="app-nav-header">
+    <a href="" class="brand-section">
+        <div class="brand-badge">
+            <span>💸</span>
+        </div>
+        <div class="brand-text">
+            <div class="brand-name">
+                SpendLog
+                <span class="brand-version">Offline PWA</span>
+            </div>
+            <span class="brand-slogan">Private • Local-First • Fast</span>
+        </div>
+    </a>
+
+    <nav class="nav-links-group" aria-label="Main Navigation">
+        <NavLink href="" Match="NavLinkMatch.All" class="nav-tab-item">
+            <span>📊</span> Dashboard
+        </NavLink>
+        <NavLink href="transactions" class="nav-tab-item">
+            <span>📋</span> Ledger
+        </NavLink>
+        <NavLink href="subscriptions" class="nav-tab-item">
+            <span>🔁</span> Recurring
+        </NavLink>
+    </nav>
+
+    <div class="header-actions-group">
+        <button class="btn btn-accent" @onclick="() => State.OpenAddExpenseModal()" title="Log new purchase (Press N)">
+            <span>➕</span> <span>Log Spend</span>
+        </button>
+
+        <button class="btn btn-secondary btn-icon" @onclick="ToggleTheme" title="Toggle Theme">
+            <span>@(IsDark ? "☀️" : "🌙")</span>
+        </button>
+
+        <button class="btn btn-secondary btn-icon" @onclick="() => State.OpenBackupModal()" title="Export / Import Backup">
+            <span>💾</span>
+        </button>
+
+        <button class="btn btn-secondary btn-icon" @onclick="() => State.OpenSettingsModal()" title="Settings">
+            <span>⚙️</span>
+        </button>
+    </div>
+</header>
+
+@code {
+    private bool IsDark = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsDark = State.Settings.Theme != "light";
+    }
+
+    private async Task ToggleTheme()
+    {
+        IsDark = !IsDark;
+        State.Settings.Theme = IsDark ? "dark" : "light";
+        await JS.InvokeVoidAsync("spendLogStorage.setTheme", State.Settings.Theme);
+        State.NotifyStateChanged();
+    }
+}

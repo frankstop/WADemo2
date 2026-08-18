@@ -1,0 +1,92 @@
+@inject AppStateContainer State
+
+<div class="filter-bar">
+    <div class="search-input-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" class="search-input" placeholder="Search by vendor, memo, notes..." value="@SearchTerm" @oninput="OnSearchChanged" />
+    </div>
+
+    <select class="select-control" value="@SelectedCategoryId" @onchange="OnCategoryChanged">
+        <option value="">All Categories</option>
+        @foreach (var cat in State.Categories)
+        {
+            <option value="@cat.Id">@cat.Icon @cat.Name</option>
+        }
+    </select>
+
+    <select class="select-control" value="@SelectedPaymentMethod" @onchange="OnPaymentChanged">
+        <option value="">All Payment Types</option>
+        <option value="Card">💳 Card</option>
+        <option value="Apple Pay">📱 Apple Pay / Google Pay</option>
+        <option value="Cash">💵 Cash</option>
+        <option value="Transfer">🏦 Bank Transfer</option>
+        <option value="Direct Debit">📑 Direct Debit</option>
+    </select>
+
+    <select class="select-control" value="@SortOption" @onchange="OnSortChanged">
+        <option value="date_desc">Newest Date First</option>
+        <option value="date_asc">Oldest Date First</option>
+        <option value="amount_desc">Highest Amount First</option>
+        <option value="amount_asc">Lowest Amount First</option>
+    </select>
+
+    @if (HasActiveFilters)
+    {
+        <button class="btn btn-ghost" style="font-size: 0.82rem;" @onclick="ClearFilters">
+            Clear Filters
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public string SearchTerm { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> SearchTermChanged { get; set; }
+
+    [Parameter] public string SelectedCategoryId { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> SelectedCategoryIdChanged { get; set; }
+
+    [Parameter] public string SelectedPaymentMethod { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> SelectedPaymentMethodChanged { get; set; }
+
+    [Parameter] public string SortOption { get; set; } = "date_desc";
+    [Parameter] public EventCallback<string> SortOptionChanged { get; set; }
+
+    private bool HasActiveFilters => !string.IsNullOrWhiteSpace(SearchTerm) || !string.IsNullOrWhiteSpace(SelectedCategoryId) || !string.IsNullOrWhiteSpace(SelectedPaymentMethod) || SortOption != "date_desc";
+
+    private async Task OnSearchChanged(ChangeEventArgs e)
+    {
+        SearchTerm = e.Value?.ToString() ?? string.Empty;
+        await SearchTermChanged.InvokeAsync(SearchTerm);
+    }
+
+    private async Task OnCategoryChanged(ChangeEventArgs e)
+    {
+        SelectedCategoryId = e.Value?.ToString() ?? string.Empty;
+        await SelectedCategoryIdChanged.InvokeAsync(SelectedCategoryId);
+    }
+
+    private async Task OnPaymentChanged(ChangeEventArgs e)
+    {
+        SelectedPaymentMethod = e.Value?.ToString() ?? string.Empty;
+        await SelectedPaymentMethodChanged.InvokeAsync(SelectedPaymentMethod);
+    }
+
+    private async Task OnSortChanged(ChangeEventArgs e)
+    {
+        SortOption = e.Value?.ToString() ?? "date_desc";
+        await SortOptionChanged.InvokeAsync(SortOption);
+    }
+
+    private async Task ClearFilters()
+    {
+        SearchTerm = string.Empty;
+        SelectedCategoryId = string.Empty;
+        SelectedPaymentMethod = string.Empty;
+        SortOption = "date_desc";
+
+        await SearchTermChanged.InvokeAsync(SearchTerm);
+        await SelectedCategoryIdChanged.InvokeAsync(SelectedCategoryId);
+        await SelectedPaymentMethodChanged.InvokeAsync(SelectedPaymentMethod);
+        await SortOptionChanged.InvokeAsync(SortOption);
+    }
+}

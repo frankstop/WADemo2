@@ -1,0 +1,122 @@
+@inject AppStateContainer State
+@inject IBudgetService BudgetService
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (IsOpen)
+{
+    <div class="modal-backdrop" @onclick="Close">
+        <div class="modal-dialog-box" @onclick:stopPropagation="true">
+            <div class="modal-header-section">
+                <span class="modal-title-text">⚙️ Settings & Preferences</span>
+                <button class="btn btn-ghost btn-icon" @onclick="Close">✕</button>
+            </div>
+
+            <form @onsubmit="SaveSettings">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                    <div class="form-group">
+                        <label class="form-label">Currency Symbol</label>
+                        <select class="form-input" @bind="Model.CurrencySymbol">
+                            <option value="$">$ (USD / CAD / AUD)</option>
+                            <option value="€">€ (EUR)</option>
+                            <option value="£">£ (GBP)</option>
+                            <option value="¥">¥ (JPY / CNY)</option>
+                            <option value="₹">₹ (INR)</option>
+                            <option value="₩">₩ (KRW)</option>
+                            <option value="CHF">CHF (Swiss Franc)</option>
+                            <option value="R$">R$ (BRL)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Currency Code</label>
+                        <input type="text" class="form-input" @bind="Model.CurrencyCode" placeholder="USD" />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Default Monthly Budget Ceiling</label>
+                    <input type="number" step="50" min="10" class="form-input" @bind="Model.DefaultMonthlyBudget" required />
+                    <span style="font-size: 0.75rem; color: var(--text-muted);">Baseline budget automatically assigned when a new month begins.</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Theme</label>
+                    <select class="form-input" @bind="Model.Theme">
+                        <option value="dark">Dark Theme (Default)</option>
+                        <option value="light">Light Theme</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Active Month Budget Override (@State.SelectedYear-@State.SelectedMonth.ToString("D2"))</label>
+                    <input type="number" step="50" min="10" class="form-input" @bind="CurrentMonthBudget" />
+                    <span style="font-size: 0.75rem; color: var(--text-muted);">Override specific budget target for the currently selected month.</span>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                    <button type="button" class="btn btn-secondary" @onclick="Close">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsOpen = false;
+    private AppSettings Model = new();
+    private decimal CurrentMonthBudget = 3000m;
+
+    protected override void OnInitialized()
+    {
+        State.OnOpenSettingsModal += HandleOpenModal;
+    }
+
+    private void HandleOpenModal()
+    {
+        Model = new AppSettings
+        {
+            CurrencySymbol = State.Settings.CurrencySymbol,
+            CurrencyCode = State.Settings.CurrencyCode,
+            Theme = State.Settings.Theme,
+            DefaultMonthlyBudget = State.Settings.DefaultMonthlyBudget,
+            MonthStartDay = State.Settings.MonthStartDay,
+            DateFormat = State.Settings.DateFormat,
+            ShowQuickPresets = State.Settings.ShowQuickPresets,
+            SoundEffectsEnabled = State.Settings.SoundEffectsEnabled
+        };
+        CurrentMonthBudget = State.CurrentBudget.TargetAmount;
+        IsOpen = true;
+        StateHasChanged();
+    }
+
+    private async Task SaveSettings()
+    {
+        await BudgetService.SaveSettingsAsync(Model);
+        await JS.InvokeVoidAsync("spendLogStorage.setTheme", Model.Theme);
+
+        // Update active month budget
+        var monthKey = $"{State.SelectedYear:D4}-{State.SelectedMonth:D2}";
+        var budget = new MonthlyBudget
+        {
+            MonthYear = monthKey,
+            TargetAmount = CurrentMonthBudget
+        };
+        await BudgetService.SaveBudgetAsync(budget);
+
+        State.ShowToast("Settings updated successfully", "success");
+        await State.RefreshSummaryAsync();
+        Close();
+    }
+
+    private void Close()
+    {
+        IsOpen = false;
+    }
+
+    public void Dispose()
+    {
+        State.OnOpenSettingsModal -= HandleOpenModal;
+    }
+}

@@ -1,0 +1,48 @@
+@inject AppStateContainer State
+
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">
+            <span>📈</span>
+            <span>Daily Spending Velocity</span>
+        </div>
+        <span class="card-subtitle">Month view (@State.CurrentSummary.TotalDaysInMonth days)</span>
+    </div>
+
+    @if (State.CurrentSummary.DailyExpenses.Count == 0 || State.CurrentSummary.TotalSpent == 0)
+    {
+        <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+            <span style="font-size: 2rem; display: block; margin-bottom: 0.5rem;">📊</span>
+            <p>No daily spending recorded yet.</p>
+        </div>
+    }
+    else
+    {
+        var maxDailySpend = Math.Max(50m, State.CurrentSummary.DailyExpenses.Max(d => d.Amount));
+
+        <div class="trend-chart-container">
+            @foreach (var day in State.CurrentSummary.DailyExpenses)
+            {
+                var heightPercent = maxDailySpend > 0 ? (day.Amount / maxDailySpend) * 100m : 0m;
+                var minHeight = day.Amount > 0 ? Math.Max(6m, heightPercent) : 3m;
+
+                <div class="trend-bar-column @(day.IsToday ? "is-today" : "")" title="@day.Date.ToString("MMM dd"): @State.FormatCurrency(day.Amount) (@day.TransactionCount tx)">
+                    <div class="trend-bar-fill" style="height: @minHeight.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)%; opacity: @(day.Amount > 0 ? "1" : "0.2");"></div>
+                    @if (day.Date.Day == 1 || day.Date.Day % 5 == 0 || day.IsToday || day.Date.Day == State.CurrentSummary.TotalDaysInMonth)
+                    {
+                        <span class="trend-bar-label">@day.DayLabel</span>
+                    }
+                    else
+                    {
+                        <span class="trend-bar-label" style="opacity: 0;">·</span>
+                    }
+                </div>
+            }
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">
+            <span>Day 1</span>
+            <span>Peak Day: @State.FormatCurrency(maxDailySpend)</span>
+            <span>Day @State.CurrentSummary.TotalDaysInMonth</span>
+        </div>
+    }
+</div>
