@@ -2,6 +2,10 @@
 
 > **Fast, distraction-free, local-first daily expense and budget tracker built with Blazor WebAssembly.**
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-success?style=for-the-badge&logo=github)](https://frankstop.github.io/WADemo2/)
+
+🔗 **Live App URL**: [https://frankstop.github.io/WADemo2/](https://frankstop.github.io/WADemo2/) (or [https://frankiejvaldez.com/WADemo2/](https://frankiejvaldez.com/WADemo2/))
+
 ![SpendLog Showcase](https://img.shields.io/badge/Platform-Blazor%20WebAssembly-512bd4?style=flat-square&logo=blazor)
 ![.NET Version](https://img.shields.io/badge/.NET-10.0%20%2F%209.0-512bd4?style=flat-square&logo=dotnet)
 ![Storage](https://img.shields.io/badge/Storage-100%25%20Local--First-10b981?style=flat-square)
