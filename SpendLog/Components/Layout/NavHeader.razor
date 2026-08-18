@@ -47,11 +47,11 @@
 </header>
 
 @code {
-    private bool IsDark = true;
+    private bool IsDark = false;
 
     protected override async Task OnInitializedAsync()
     {
-        IsDark = State.Settings.Theme != "light";
+        IsDark = State.Settings.Theme == "dark";
     }
 
     private async Task ToggleTheme()
