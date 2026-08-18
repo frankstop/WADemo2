@@ -1,0 +1,53 @@
+name: Deploy SpendLog to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish Blazor WebAssembly App
+        run: dotnet publish SpendLog/SpendLog.csproj -c Release -o release --nologo
+
+      - name: Configure GitHub Pages Base Path & SPA Fallback
+        run: |
+          # Set base href to repository subpath for GitHub Pages
+          sed -i 's/<base href="\/" \/>/<base href="\/WADemo2\/" \/>/g' release/wwwroot/index.html
+          
+          # Copy index.html to 404.html for client-side SPA routing
+          cp release/wwwroot/index.html release/wwwroot/404.html
+          
+          # Disable Jekyll so _framework directory is served correctly
+          touch release/wwwroot/.nojekyll
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: release/wwwroot
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
